@@ -1,0 +1,27 @@
+{
+  "name": "kaiji-ecard-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Faithful 3D Three.js local multiplayer adaptation of E-Card from Kaiji: Ultimate Survivor",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "node dist-server/server/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.175.0",
+    "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/three": "^0.175.0",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.5",
+    "vitest": "^3.1.1"
+  }
+}

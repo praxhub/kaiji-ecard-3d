@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>E-Card 3D | Kaiji Local Multiplayer</title>
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="top-bar" aria-label="Match scoreboard and controls">
+        <div class="brand-cluster">
+          <h1 class="brand-title">E-CARD</h1>
+          <div class="round-pill" id="round-pill">SET 1/4 · ROUND 1/12</div>
+        </div>
+
+        <div class="players-bar" id="players-bar">
+          <section class="player-stat" id="p1-stat" aria-label="Player 1 status">
+            <div class="player-row">
+              <span class="player-name" id="p1-name">Player 1</span>
+              <span class="role-badge" id="p1-role">EMPEROR</span>
+            </div>
+            <div class="player-yen" id="p1-yen">¥3,000,000</div>
+          </section>
+
+          <div class="wager-badge" id="wager-badge" aria-label="Current round wager">
+            <span class="wager-label">ROUND STAKE</span>
+            <span class="wager-amount" id="wager-amount">¥200,000</span>
+          </div>
+
+          <section class="player-stat player-stat-right" id="p2-stat" aria-label="Player 2 status">
+            <div class="player-row">
+              <span class="role-badge" id="p2-role">SLAVE</span>
+              <span class="player-name" id="p2-name">Player 2</span>
+            </div>
+            <div class="player-yen" id="p2-yen">¥3,000,000</div>
+          </section>
+        </div>
+
+        <div class="utility-actions">
+          <button type="button" class="icon-btn" id="lan-status-btn" hidden>LAN: Connected</button>
+          <button type="button" class="icon-btn" id="story-intro-btn">Story Intro</button>
+          <button type="button" class="icon-btn" id="story-toggle-btn" aria-pressed="true">Dialogue: On</button>
+          <button type="button" class="icon-btn" id="mute-btn" aria-pressed="false">Sound: On</button>
+          <button type="button" class="icon-btn" id="rules-btn">Rules</button>
+          <button type="button" class="icon-btn" id="new-match-btn">Setup</button>
+        </div>
+      </header>
+
+      <main class="stage-container" id="stage-container">
+        <canvas id="game-canvas" aria-label="3D E-Card table"></canvas>
+
+        <!-- Atmospheric floating kanji container (non-interactive, screen-reader hidden) -->
+        <div class="zawa-layer" id="zawa-layer" aria-hidden="true"></div>
+
+        <!-- Turn / Status HUD Banner -->
+        <div class="turn-banner" id="turn-banner">
+          <span class="turn-tag" id="turn-tag">TURN 1 / 5</span>
+          <span class="turn-instruction" id="turn-instruction">Emperor sets face-down first</span>
+        </div>
+
+        <!-- Discard / Table Set Indicator -->
+        <aside class="table-ledger" id="table-ledger" aria-label="Table turn ledger">
+          <div class="ledger-row">
+            <span class="ledger-label">First Mover:</span>
+            <span class="ledger-value" id="first-mover-label">Emperor (Odd Turn)</span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-label">SET Status:</span>
+            <span class="ledger-value" id="set-status-label">Waiting for Emperor</span>
+          </div>
+          <div class="ledger-row" id="discards-row">
+            <span class="ledger-label">Discards:</span>
+            <span class="ledger-value" id="discards-label">None</span>
+          </div>
+        </aside>
+
+        <!-- Slave Wager Controls (visible during WAGER phase for active Slave) -->
+        <section class="wager-panel" id="wager-panel" aria-label="Round wager selection" hidden>
+          <p class="panel-heading" id="wager-heading">SLAVE SETS THE ROUND STAKE</p>
+          <p class="panel-sub" id="wager-sub">Emperor wins 1× · Slave upset wins 5×</p>
+          <div class="wager-presets" role="group" aria-label="Wager presets">
+            <button type="button" class="chip-btn" data-wager="100000">¥100k</button>
+            <button type="button" class="chip-btn" data-wager="200000">¥200k</button>
+            <button type="button" class="chip-btn" data-wager="300000">¥300k</button>
+            <button type="button" class="chip-btn" data-wager="500000">¥500k</button>
+            <button type="button" class="chip-btn" data-wager="1000000">¥1,000k</button>
+          </div>
+          <div class="wager-stepper">
+            <button type="button" class="step-btn" id="wager-dec" aria-label="Decrease wager by 100,000 yen">−¥100k</button>
+            <output id="wager-preview" for="wager-dec wager-inc">¥200,000</output>
+            <button type="button" class="step-btn" id="wager-inc" aria-label="Increase wager by 100,000 yen">+¥100k</button>
+          </div>
+          <button type="button" class="primary-btn" id="confirm-wager-btn">LOCK WAGER</button>
+        </section>
+
+        <!-- Reveal / Round Outcome Banner -->
+        <section class="outcome-panel" id="outcome-panel" aria-label="Duel outcome" hidden>
+          <p class="outcome-kicker" id="outcome-kicker">OPEN!</p>
+          <h2 class="outcome-title" id="outcome-title">SLAVE REBELLION! 5× UPSET</h2>
+          <p class="outcome-detail" id="outcome-detail">Slave conquers Emperor (+¥1,000,000)</p>
+          <button type="button" class="primary-btn" id="outcome-next-btn">NEXT ROUND</button>
+        </section>
+
+        <!-- Accessible Bottom Card & Action Bar (mirrors 3D raycast controls + keyboard shortcuts) -->
+        <section class="hand-dock" id="hand-dock" aria-label="Your hand and turn actions">
+          <div class="hand-buttons" id="hand-buttons" role="group" aria-label="Select card to place"></div>
+          <div class="dock-actions">
+            <button type="button" class="secondary-btn" id="shuffle-btn" title="Shortcut: S">Shuffle Hand (S)</button>
+            <button type="button" class="primary-btn" id="set-card-btn" disabled>SET CARD (Enter)</button>
+            <button type="button" class="primary-btn accent-crimson" id="open-cards-btn" hidden>OPEN CARDS! (Space)</button>
+          </div>
+        </section>
+
+        <!-- Pass-and-Play Privacy Handoff Curtain -->
+        <section class="privacy-curtain" id="privacy-curtain" aria-label="Device handoff privacy screen" hidden>
+          <div class="curtain-card">
+            <p class="curtain-kicker" id="curtain-kicker">PRIVATE HANDOFF</p>
+            <h2 class="curtain-title" id="curtain-title">PASS CONTROL TO PLAYER 1</h2>
+            <p class="curtain-role" id="curtain-role">Role: EMPEROR · Turn 1</p>
+            <p class="curtain-hint" id="curtain-hint">Make sure your opponent is not looking at the screen.</p>
+            <button type="button" class="primary-btn curtain-btn" id="curtain-ready-btn">REVEAL MY HAND</button>
+          </div>
+        </section>
+
+        <!-- Disconnect Notice Banner (LAN mode) -->
+        <div class="disconnect-banner" id="disconnect-banner" role="alert" hidden>
+          Waiting for opponent to reconnect…
+        </div>
+
+        <!-- In-Match Character Dialogue Strip -->
+        <aside class="dialogue-strip" id="dialogue-strip" aria-label="Character dialogue" hidden>
+          <div class="dialogue-portrait" id="dialogue-portrait"></div>
+          <div class="dialogue-body">
+            <div class="dialogue-header-row">
+              <span class="dialogue-speaker" id="dialogue-speaker">Tonegawa</span>
+              <button type="button" class="dialogue-close-btn" id="dialogue-close-btn" aria-label="Dismiss dialogue">×</button>
+            </div>
+            <p class="dialogue-text" id="dialogue-text"></p>
+          </div>
+        </aside>
+
+        <!-- 3D Animated Backstory Cutscene HUD Bar -->
+        <section class="story-cutscene-bar" id="story-cutscene-bar" aria-label="E-Card animated story prologue" hidden>
+          <div class="cutscene-meta">
+            <span class="cutscene-chapter" id="cutscene-chapter">PROLOGUE I</span>
+            <span class="cutscene-progress" id="cutscene-progress">1 / 6</span>
+          </div>
+          <div class="cutscene-content">
+            <div class="cutscene-portrait" id="cutscene-portrait"></div>
+            <div class="cutscene-lines">
+              <p class="cutscene-speaker" id="cutscene-speaker">Narrator</p>
+              <p class="cutscene-text" id="cutscene-text"></p>
+            </div>
+          </div>
+          <div class="cutscene-controls">
+            <button type="button" class="secondary-btn" id="cutscene-auto-btn" aria-pressed="false">Auto: Off</button>
+            <button type="button" class="secondary-btn" id="cutscene-skip-btn">Skip Intro (Esc)</button>
+            <button type="button" class="primary-btn" id="cutscene-next-btn">NEXT ▸</button>
+          </div>
+        </section>
+
+        <!-- Centralized Live Region for Screen Readers -->
+        <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+      </main>
+    </div>
+
+    <!-- Setup / Lobby Modal Dialog -->
+    <dialog id="lobby-dialog" aria-labelledby="lobby-title" closedby="none">
+      <div class="dialog-shell">
+        <header class="dialog-header">
+          <h1 id="lobby-title">E-CARD · KAIJI MATCH SETUP</h1>
+          <div class="dialog-header-actions">
+            <button type="button" class="secondary-btn" id="lobby-story-btn">Watch 3D Story Intro</button>
+            <button type="button" class="close-x-btn" id="lobby-close-btn" aria-label="Close setup" hidden>×</button>
+          </div>
+        </header>
+
+        <div class="mode-tabs" role="tablist" aria-label="Multiplayer mode">
+          <button type="button" role="tab" class="tab-btn" id="tab-passplay" aria-selected="true" aria-controls="panel-passplay">
+            Pass &amp; Play (1 Screen)
+          </button>
+          <button type="button" role="tab" class="tab-btn" id="tab-lan-create" aria-selected="false" aria-controls="panel-lan-create">
+            Create LAN Room
+          </button>
+          <button type="button" role="tab" class="tab-btn" id="tab-lan-join" aria-selected="false" aria-controls="panel-lan-join">
+            Join LAN Room
+          </button>
+        </div>
+
+        <form id="passplay-form" class="dialog-panel" role="tabpanel" aria-labelledby="tab-passplay">
+          <div class="field-grid">
+            <div class="field">
+              <label for="pp-p1-name">Player 1 Name (Starts Set 1 as Emperor)</label>
+              <input id="pp-p1-name" type="text" maxlength="20" value="Kaiji" required />
+            </div>
+            <div class="field">
+              <label for="pp-p2-name">Player 2 Name (Starts Set 1 as Slave)</label>
+              <input id="pp-p2-name" type="text" maxlength="20" value="Tonegawa" required />
+            </div>
+            <div class="field">
+              <label for="pp-starting-yen">Starting Bankroll (per player)</label>
+              <select id="pp-starting-yen">
+                <option value="3000000" selected>¥3,000,000 (30 chips)</option>
+                <option value="5000000">¥5,000,000 (50 chips)</option>
+                <option value="1000000">¥1,000,000 (10 chips)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pp-wager-mode">Round Wager Rule</label>
+              <select id="pp-wager-mode">
+                <option value="SLAVE_CHOICE" selected>Slave Sets Stake (¥100k – ¥1M)</option>
+                <option value="FIXED_200K">Fixed Stake (¥200,000 / round)</option>
+              </select>
+            </div>
+          </div>
+          <p class="rule-blurb">
+            12 Rounds across 4 Sets of 3. Sides swap every 3 rounds. Emperor wins 1×, Slave upset wins 5×!
+          </p>
+          <div class="dialog-footer">
+            <button type="submit" class="primary-btn">START 12-ROUND MATCH</button>
+          </div>
+        </form>
+
+        <div id="panel-lan-create" class="dialog-panel" role="tabpanel" aria-labelledby="tab-lan-create" hidden>
+          <div class="field-grid">
+            <div class="field">
+              <label for="lan-host-name">Your Name (Player 1)</label>
+              <input id="lan-host-name" type="text" maxlength="20" value="Kaiji" required />
+            </div>
+            <div class="field">
+              <label for="lan-starting-yen">Starting Bankroll</label>
+              <select id="lan-starting-yen">
+                <option value="3000000" selected>¥3,000,000 (30 chips)</option>
+                <option value="5000000">¥5,000,000 (50 chips)</option>
+                <option value="1000000">¥1,000,000 (10 chips)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="lan-wager-mode">Round Wager Rule</label>
+              <select id="lan-wager-mode">
+                <option value="SLAVE_CHOICE" selected>Slave Sets Stake (¥100k – ¥1M)</option>
+                <option value="FIXED_200K">Fixed Stake (¥200,000 / round)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="lan-room-box" id="lan-room-box" hidden>
+            <div class="room-code-row">
+              <span>ROOM CODE:</span>
+              <strong class="room-code" id="created-room-code">----</strong>
+            </div>
+            <p class="lan-share-label">Open this URL on Player 2's phone/laptop (or a 2nd tab):</p>
+            <div class="lan-url-row">
+              <code class="lan-url" id="lan-share-url">Connecting…</code>
+              <button type="button" class="secondary-btn" id="copy-lan-url-btn">Copy Link</button>
+            </div>
+            <p class="lan-waiting" id="lan-waiting-status">Waiting for Player 2 to join…</p>
+          </div>
+
+          <div class="dialog-footer">
+            <button type="button" class="primary-btn" id="create-room-btn">CREATE LAN ROOM</button>
+          </div>
+        </div>
+
+        <form id="lan-join-form" class="dialog-panel" role="tabpanel" aria-labelledby="tab-lan-join" hidden>
+          <div class="field-grid">
+            <div class="field">
+              <label for="lan-join-code">Room Code</label>
+              <input id="lan-join-code" type="text" maxlength="6" placeholder="e.g. K7B4" required />
+            </div>
+            <div class="field">
+              <label for="lan-guest-name">Your Name (Player 2)</label>
+              <input id="lan-guest-name" type="text" maxlength="20" value="Tonegawa" required />
+            </div>
+          </div>
+          <p class="lan-error" id="lan-join-error" role="alert" hidden></p>
+          <div class="dialog-footer">
+            <button type="submit" class="primary-btn">JOIN LAN ROOM</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- Exact E-Card Rules Dialog -->
+    <dialog id="rules-dialog" aria-labelledby="rules-title" closedby="any">
+      <div class="dialog-shell">
+        <header class="dialog-header">
+          <h1 id="rules-title">KAIJI E-CARD · EXACT RULES</h1>
+          <form method="dialog">
+            <button type="submit" value="close" class="close-x-btn" aria-label="Close rules">×</button>
+          </form>
+        </header>
+        <div class="rules-content">
+          <section class="rules-block">
+            <h2>The Decks (5 Cards Each)</h2>
+            <ul>
+              <li><strong>Emperor Side:</strong> 1× Emperor (皇帝) + 4× Citizen (市民)</li>
+              <li><strong>Slave Side:</strong> 1× Slave (奴隷) + 4× Citizen (市民)</li>
+            </ul>
+          </section>
+          <section class="rules-block">
+            <h2>Conquering Hierarchy</h2>
+            <ul>
+              <li><strong>Emperor beats Citizen</strong> (Emperor wins 1× stake)</li>
+              <li><strong>Citizen beats Slave</strong> (Emperor wins 1× stake)</li>
+              <li><strong>Slave beats Emperor</strong> (Slave wins <strong>5×</strong> stake!)</li>
+              <li><strong>Citizen vs Citizen</strong> = Draw (both discarded, advance to next turn)</li>
+            </ul>
+          </section>
+          <section class="rules-block">
+            <h2>Turn Order &amp; 12-Round Match</h2>
+            <ul>
+              <li><strong>Odd Turns (1, 3, 5):</strong> Emperor places face-down (<code>SET</code>) first.</li>
+              <li><strong>Even Turns (2, 4):</strong> Slave places face-down (<code>SET</code>) first.</li>
+              <li>Once both cards are set, press <strong>OPEN!</strong> to flip simultaneously.</li>
+              <li><strong>Role Switch:</strong> Sides swap every 3 rounds across 12 rounds (4 sets of 3).</li>
+            </ul>
+          </section>
+        </div>
+        <div class="dialog-footer">
+          <form method="dialog">
+            <button type="submit" value="close" class="primary-btn">BACK TO TABLE</button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Match End Summary Dialog -->
+    <dialog id="summary-dialog" aria-labelledby="summary-title" closedby="none">
+      <div class="dialog-shell">
+        <header class="dialog-header">
+          <h1 id="summary-title">MATCH COMPLETE · 12 ROUNDS</h1>
+        </header>
+        <div class="summary-body" id="summary-body"></div>
+        <div class="dialog-footer">
+          <button type="button" class="secondary-btn" id="summary-lobby-btn">Return to Setup</button>
+          <button type="button" class="primary-btn" id="summary-rematch-btn">Play Rematch</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
